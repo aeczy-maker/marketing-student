@@ -1,8 +1,29 @@
 
-import Header from "../components/Header";
-import ProductList from "../features/products/ProductList.tsx";
+import { useState } from "react";
+import Header from "../components/Header.tsx";
+import ProductList from "../components/ProductList.tsx";
+import AddProductForm from "../features/products/AddProductForm.tsx";
+import { products as initialProducts } from "../data/products.ts";
+import type { Product } from "../types/product.ts";
 
 function HomePage() {
+  const [productItems, setProductItems] =
+    useState<Product[]>(initialProducts);
+
+  function handleAddProduct(
+    newProduct: Omit<Product, "id">
+  ) {
+    const product: Product = {
+      id: Date.now(),
+      ...newProduct,
+    };
+
+    setProductItems((currentProducts) => [
+      product,
+      ...currentProducts,
+    ]);
+  }
+
   return (
     <div className="app">
       <Header />
@@ -31,7 +52,9 @@ function HomePage() {
           </div>
         </section>
 
-        <ProductList />
+        <AddProductForm onAdd={handleAddProduct} />
+
+        <ProductList products={productItems} />
       </main>
 
       <footer id="about">

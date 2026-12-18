@@ -1,9 +1,13 @@
-
 import { useState } from "react";
-import { products, categories } from "../../data/products";
-import ProductCard from "../../components/ProductCard";
+import { categories } from "../data/products.ts";
+import type { Product } from "../types/product.ts";
+import ProductCard from "./ProductCard.tsx";
 
-function ProductList() {
+type Props = {
+  products: Product[];
+};
+
+function ProductList({ products }: Props) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ทั้งหมด");
 
