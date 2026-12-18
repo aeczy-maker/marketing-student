@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { categories } from "../data/products.ts";
 import type { Product } from "../types/product.ts";
-import ProductCard from "./ProductCard.tsx";
+import ProductCard from "./ProductCard";
 
 type Props = {
   products: Product[];
