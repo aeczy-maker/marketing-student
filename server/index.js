@@ -4,8 +4,9 @@ import cors from "cors";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
+import { fileURLToPath } from "node:url";
 
-dotenv.config();
+dotenv.config({ path: fileURLToPath(new URL("./.env", import.meta.url)) });
 
 const app = express();
 
@@ -19,18 +20,46 @@ app.use(cors({
 app.use(express.json());
 
 // เชื่อมต่อ MySQL
-const db = await mysql.createConnection({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME
-});
+let db = null;
+let databaseStatus = "disconnected";
 
-console.log("MySQL Connected!");
+try {
+  db = await mysql.createConnection({
+    host: process.env.DB_HOST,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME
+  });
+  databaseStatus = "connected";
+  console.log("MySQL Connected!");
+} catch (error) {
+  databaseStatus = "error";
+  if (error.code === "AUTH_SWITCH_PLUGIN_ERROR") {
+    console.error(
+      "MySQL connection failed: database account uses an authentication plugin that mysql2 cannot support.",
+      error.message
+    );
+  } else {
+    console.error("MySQL connection failed:", error.message);
+  }
+}
+
+// ตรวจสอบสถานะฐานข้อมูล
+app.get("/api/health", (_req, res) => {
+  res.status(db ? 200 : 503).json({
+    database: databaseStatus
+  });
+});
 
 // API สมัครสมาชิก
 app.post("/api/register", async (req, res) => {
   try {
+    if (!db) {
+      return res.status(503).json({
+        message: "ระบบฐานข้อมูลไม่พร้อมใช้งาน กรุณาตรวจสอบการเชื่อมต่อ MySQL"
+      });
+    }
+
     const {
       student_id,
       full_name,
@@ -114,6 +143,8 @@ app.post("/api/register", async (req, res) => {
 });
 
 // เริ่ม Server
-app.listen(process.env.PORT || 5000, () => {
-  console.log("Server running on port 5000");
+const port = process.env.SERVER_PORT || process.env.PORT || 5000;
+
+app.listen(port, () => {
+  console.log(`Server running on port ${port}`);
 });
