@@ -1,5 +1,10 @@
 
-function Header() {
+type Props = {
+  onRegister?: () => void;
+  registerLabel?: string;
+};
+
+function Header({ onRegister, registerLabel = "สมัครสมาชิก" }: Props) {
   return (
     <header className="header">
       <a href="#" className="logo">
@@ -12,8 +17,8 @@ function Header() {
         <a href="#about">เกี่ยวกับเรา</a>
       </nav>
 
-      <button className="login-btn">
-        เข้าสู่ระบบ
+      <button className="login-btn" type="button" onClick={onRegister}>
+        {registerLabel}
       </button>
     </header>
   );

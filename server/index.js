@@ -10,7 +10,10 @@ dotenv.config();
 const app = express();
 
 app.use(cors({
-  origin: "http://localhost:5173"
+  origin: [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+  ]
 }));
 
 app.use(express.json());
@@ -35,20 +38,41 @@ app.post("/api/register", async (req, res) => {
       password
     } = req.body;
 
-    // ตรวจสอบข้อมูล
     if (!student_id || !full_name || !email || !password) {
       return res.status(400).json({
         message: "กรุณากรอกข้อมูลให้ครบ"
       });
     }
 
-    if (password.length < 8) {
+    const trimmedStudentId = String(student_id).trim();
+    const trimmedFullName = String(full_name).trim();
+    const trimmedEmail = String(email).trim().toLowerCase();
+
+    if (!trimmedStudentId || !trimmedFullName || !trimmedEmail) {
+      return res.status(400).json({
+        message: "กรุณากรอกข้อมูลให้ครบ"
+      });
+    }
+
+    if (trimmedStudentId.length > 20) {
+      return res.status(400).json({
+        message: "รหัสนักศึกษาต้องไม่เกิน 20 ตัวอักษร"
+      });
+    }
+
+    if (trimmedFullName.length > 150) {
+      return res.status(400).json({
+        message: "ชื่อ-นามสกุลต้องไม่เกิน 150 ตัวอักษร"
+      });
+    }
+
+    if (typeof password !== "string" || password.length < 8) {
       return res.status(400).json({
         message: "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร"
       });
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (trimmedEmail.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       return res.status(400).json({
         message: "รูปแบบอีเมลไม่ถูกต้อง"
       });
@@ -63,9 +87,9 @@ app.post("/api/register", async (req, res) => {
        (student_id, full_name, email, password)
        VALUES (?, ?, ?, ?)`,
       [
-        student_id.trim(),
-        full_name.trim(),
-        email.trim().toLowerCase(),
+         trimmedStudentId,
+         trimmedFullName,
+         trimmedEmail,
         hashedPassword
       ]
     );

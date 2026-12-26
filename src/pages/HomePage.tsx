@@ -6,7 +6,11 @@ import AddProductForm from "../features/products/AddProductForm.tsx";
 import { products as initialProducts } from "../data/products.ts";
 import type { Product } from "../types/product.ts";
 
-function HomePage() {
+type Props = {
+  onRegister: () => void;
+};
+
+function HomePage({ onRegister }: Props) {
   const [productItems, setProductItems] =
     useState<Product[]>(initialProducts);
 
@@ -26,7 +30,7 @@ function HomePage() {
 
   return (
     <div className="app">
-      <Header />
+      <Header onRegister={onRegister} />
 
       <main>
         <section className="hero">

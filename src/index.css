@@ -17,7 +17,9 @@ body {
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font-family: inherit;
 }
 
@@ -359,6 +361,75 @@ footer p {
 
 .form-error {
   color: #b91c1c;
+}
+
+.auth-page {
+  min-height: calc(100vh - 75px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 50px 20px;
+  background: linear-gradient(120deg, #dbeafe, #eff6ff);
+}
+
+.auth-card {
+  width: min(520px, 100%);
+  padding: 35px;
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px #00000012;
+}
+
+.auth-card h1 {
+  margin: 12px 0 8px;
+  font-size: 32px;
+}
+
+.auth-card > p {
+  color: #64748b;
+  margin-bottom: 22px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.auth-form input {
+  padding: 12px 14px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  margin-bottom: 5px;
+}
+
+.auth-form input:focus {
+  outline: 2px solid #bfdbfe;
+  border-color: #2563eb;
+}
+
+.auth-form button {
+  padding: 13px;
+  margin-top: 8px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: white;
+  font-weight: bold;
+}
+
+.auth-form button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.auth-form .secondary-button {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.form-success {
+  color: #15803d;
 }
 
 .add-product button {
