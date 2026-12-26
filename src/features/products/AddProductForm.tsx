@@ -1,5 +1,6 @@
 
 import { useState, type FormEvent } from "react";
+import { categories } from "../../data/products.ts";
 import type { Product } from "../../types/product.ts";
 
 type Props = {
@@ -8,29 +9,71 @@ type Props = {
 
 function AddProductForm({ onAdd }: Props) {
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [category, setCategory] = useState("หนังสือ");
   const [condition, setCondition] =
     useState<Product["condition"]>("มือสอง");
   const [image, setImage] = useState("");
+  const [error, setError] = useState("");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    const trimmedName = name.trim();
+    const trimmedDescription = description.trim();
+    const trimmedImage = image.trim();
+    const numericPrice = Number(price);
+
+    if (!trimmedName) {
+      setError("กรุณากรอกชื่อสินค้า");
+      return;
+    }
+
+    if (!trimmedDescription) {
+      setError("กรุณากรอกรายละเอียดสินค้า");
+      return;
+    }
+
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      setError("กรุณากรอกราคาเป็นตัวเลขที่มากกว่า 0");
+      return;
+    }
+
+    if (!categories.slice(1).includes(category)) {
+      setError("กรุณาเลือกหมวดหมู่สินค้า");
+      return;
+    }
+
+    let imageUrl: URL;
+    try {
+      imageUrl = new URL(trimmedImage);
+    } catch {
+      setError("กรุณากรอก URL รูปภาพที่ถูกต้อง");
+      return;
+    }
+
+    if (imageUrl.protocol !== "http:" && imageUrl.protocol !== "https:") {
+      setError("URL รูปภาพต้องขึ้นต้นด้วย http:// หรือ https://");
+      return;
+    }
+
     onAdd({
-      name,
-      price: Number(price),
+      name: trimmedName,
+      description: trimmedDescription,
+      price: numericPrice,
       category,
       condition,
-      image,
+      image: trimmedImage,
     });
 
-    // ล้างข้อมูลหลังเพิ่มสินค้า
     setName("");
+    setDescription("");
     setPrice("");
     setCategory("หนังสือ");
     setCondition("มือสอง");
     setImage("");
+    setError("");
   }
 
   return (
@@ -47,10 +90,21 @@ function AddProductForm({ onAdd }: Props) {
           required
         />
 
+        <label htmlFor="product-description">รายละเอียดสินค้า</label>
+        <textarea
+          id="product-description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="อธิบายรายละเอียดสินค้า"
+          rows={4}
+          required
+        />
+
         <label>ราคา (บาท)</label>
         <input
           type="number"
           min="1"
+          step="1"
           value={price}
           onChange={(e) => setPrice(e.target.value)}
           placeholder="ราคาสินค้า"
@@ -62,10 +116,11 @@ function AddProductForm({ onAdd }: Props) {
           value={category}
           onChange={(e) => setCategory(e.target.value)}
         >
-          <option value="หนังสือ">หนังสือ</option>
-          <option value="อุปกรณ์การเรียน">อุปกรณ์การเรียน</option>
-          <option value="อิเล็กทรอนิกส์">อิเล็กทรอนิกส์</option>
-          <option value="แฟชั่น">แฟชั่น</option>
+          {categories.slice(1).map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
         </select>
 
         <label>สภาพสินค้า</label>
@@ -87,6 +142,8 @@ function AddProductForm({ onAdd }: Props) {
           placeholder="https://example.com/image.jpg"
           required
         />
+
+        {error && <p className="form-error" role="alert">{error}</p>}
 
         <button type="submit">ลงขายสินค้า</button>
       </form>

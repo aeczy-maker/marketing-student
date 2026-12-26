@@ -17,6 +17,8 @@ function ProductCard({ product }: Props) {
 
         <h3>{product.name}</h3>
 
+        <p className="product-description">{product.description}</p>
+
         <p className="product-category">
           {product.category}
         </p>
