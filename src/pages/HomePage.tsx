@@ -5,12 +5,17 @@ import ProductList from "../components/ProductList.tsx";
 import AddProductForm from "../features/products/AddProductForm.tsx";
 import { products as initialProducts } from "../data/products.ts";
 import type { Product } from "../types/product.ts";
+import type { AuthUser } from "../types/auth.ts";
 
 type Props = {
+  onHome: () => void;
+  onLogin: () => void;
   onRegister: () => void;
+  onLogout: () => void;
+  user: AuthUser | null;
 };
 
-function HomePage({ onRegister }: Props) {
+function HomePage({ onHome, onLogin, onRegister, onLogout, user }: Props) {
   const [productItems, setProductItems] =
     useState<Product[]>(initialProducts);
 
@@ -30,7 +35,13 @@ function HomePage({ onRegister }: Props) {
 
   return (
     <div className="app">
-      <Header onRegister={onRegister} />
+      <Header
+        onHome={onHome}
+        onLogin={onLogin}
+        onRegister={onRegister}
+        onLogout={onLogout}
+        userName={user?.full_name}
+      />
 
       <main>
         <section className="hero">

@@ -3,9 +3,10 @@ import Header from "../components/Header";
 
 type Props = {
   onBack: () => void;
+  onLogin: () => void;
 };
 
-function RegisterPage({ onBack }: Props) {
+function RegisterPage({ onBack, onLogin }: Props) {
   const [studentId, setStudentId] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -87,7 +88,7 @@ function RegisterPage({ onBack }: Props) {
 
   return (
     <div className="app">
-      <Header onRegister={onBack} registerLabel="หน้าหลัก" />
+      <Header onHome={onBack} onLogin={onLogin} onRegister={onBack} />
 
       <main className="auth-page">
         <section className="auth-card">

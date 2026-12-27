@@ -4,6 +4,7 @@ import cors from "cors";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 dotenv.config({ path: fileURLToPath(new URL("./.env", import.meta.url)) });
@@ -14,10 +15,68 @@ app.use(cors({
   origin: [
     "http://localhost:5173",
     "http://127.0.0.1:5173"
-  ]
+  ],
+  credentials: true
 }));
 
 app.use(express.json());
+
+const sessions = new Map();
+const sessionDurationMs = 24 * 60 * 60 * 1000;
+const sessionMaxAgeSeconds = sessionDurationMs / 1000;
+
+function createSession(user) {
+  const token = crypto.randomBytes(32).toString("hex");
+
+  sessions.set(token, {
+    user,
+    expiresAt: Date.now() + sessionDurationMs
+  });
+
+  return token;
+}
+
+function getSessionToken(req) {
+  const cookies = req.headers.cookie?.split(";") ?? [];
+  const sessionCookie = cookies.find((cookie) =>
+    cookie.trim().startsWith("student_market_session=")
+  );
+  return sessionCookie?.trim().slice("student_market_session=".length);
+}
+
+function setSessionCookie(res, token) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  res.setHeader(
+    "Set-Cookie",
+    `student_market_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${sessionMaxAgeSeconds}${secure}`
+  );
+}
+
+function clearSessionCookie(res) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  res.setHeader(
+    "Set-Cookie",
+    `student_market_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`
+  );
+}
+
+function requireLogin(req, res, next) {
+  const token = getSessionToken(req);
+  const session = token && sessions.get(token);
+
+  if (!session || session.expiresAt <= Date.now()) {
+    if (token) {
+      sessions.delete(token);
+    }
+
+    return res.status(401).json({
+      message: "กรุณาเข้าสู่ระบบใหม่"
+    });
+  }
+
+  req.user = session.user;
+  next();
+}
 
 // เชื่อมต่อ MySQL
 let db = null;
@@ -49,6 +108,87 @@ app.get("/api/health", (_req, res) => {
   res.status(db ? 200 : 503).json({
     database: databaseStatus
   });
+});
+
+app.post("/api/login", async (req, res) => {
+  try {
+    if (!db) {
+      return res.status(503).json({
+        message: "ระบบฐานข้อมูลไม่พร้อมใช้งาน กรุณาตรวจสอบการเชื่อมต่อ MySQL"
+      });
+    }
+
+    const { identifier, password } = req.body ?? {};
+    if (
+      typeof identifier !== "string" ||
+      typeof password !== "string" ||
+      !identifier.trim() ||
+      !password
+    ) {
+      return res.status(400).json({
+        message: "กรุณากรอกอีเมลหรือรหัสนักศึกษา และรหัสผ่าน"
+      });
+    }
+
+    const normalizedIdentifier = identifier.trim();
+    const email = normalizedIdentifier.toLowerCase();
+    const [users] = await db.execute(
+      `SELECT id, student_id, full_name, email, password, role
+       FROM users
+       WHERE email = ? OR student_id = ?
+       LIMIT 1`,
+      [email, normalizedIdentifier]
+    );
+
+    const user = users[0];
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json({
+        message: "อีเมล/รหัสนักศึกษา หรือรหัสผ่านไม่ถูกต้อง"
+      });
+    }
+
+    const now = Date.now();
+    for (const [token, session] of sessions) {
+      if (session.expiresAt <= now) {
+        sessions.delete(token);
+      }
+    }
+
+    const publicUser = {
+      id: user.id,
+      student_id: user.student_id,
+      full_name: user.full_name,
+      email: user.email,
+      role: user.role ?? "student"
+    };
+    const token = createSession(publicUser);
+    setSessionCookie(res, token);
+
+    res.json({
+      message: "เข้าสู่ระบบสำเร็จ",
+      user: publicUser
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      message: "เกิดข้อผิดพลาดในระบบ"
+    });
+  }
+});
+
+app.get("/api/me", requireLogin, (req, res) => {
+  res.json({
+    user: req.user
+  });
+});
+
+app.post("/api/logout", (req, res) => {
+  const token = getSessionToken(req);
+  if (token) {
+    sessions.delete(token);
+  }
+  clearSessionCookie(res);
+  res.json({ message: "ออกจากระบบสำเร็จ" });
 });
 
 // API สมัครสมาชิก

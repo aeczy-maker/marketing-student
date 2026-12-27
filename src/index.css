@@ -74,6 +74,32 @@ a {
   border-radius: 8px;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.register-btn {
+  padding: 10px 18px;
+  border: 1px solid #2563eb;
+  border-radius: 8px;
+  color: #2563eb;
+  background: white;
+}
+
+.user-greeting {
+  color: #475569;
+  font-size: 14px;
+}
+
+.auth-notice {
+  padding: 10px 8%;
+  color: #b91c1c;
+  background: #fef2f2;
+  text-align: center;
+}
+
 /* ===== Hero ===== */
 .hero {
   background: linear-gradient(120deg, #dbeafe, #eff6ff);
