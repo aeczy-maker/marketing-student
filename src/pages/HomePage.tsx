@@ -12,25 +12,68 @@ type Props = {
   onLogin: () => void;
   onRegister: () => void;
   onLogout: () => void;
+  onSessionExpired: () => void;
   user: AuthUser | null;
 };
 
-function HomePage({ onHome, onLogin, onRegister, onLogout, user }: Props) {
+function isProduct(value: unknown): value is Product {
+  if (typeof value !== "object" || value === null) return false;
+  const product = value as Record<string, unknown>;
+
+  return (
+    typeof product.id === "number" &&
+    typeof product.name === "string" &&
+    typeof product.description === "string" &&
+    typeof product.price === "number" &&
+    typeof product.category === "string" &&
+    (product.condition === "มือหนึ่ง" || product.condition === "มือสอง") &&
+    typeof product.image === "string"
+  );
+}
+
+function HomePage({
+  onHome,
+  onLogin,
+  onRegister,
+  onLogout,
+  onSessionExpired,
+  user
+}: Props) {
   const [productItems, setProductItems] =
     useState<Product[]>(initialProducts);
 
-  function handleAddProduct(
+  async function handleAddProduct(
     newProduct: Omit<Product, "id">
-  ) {
-    const product: Product = {
-      id: Date.now(),
-      ...newProduct,
-    };
+  ): Promise<Product> {
+    const response = await fetch("http://localhost:5000/api/products", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      credentials: "include",
+      body: JSON.stringify(newProduct)
+    });
+    const data = await response.json();
+
+    if (!response.ok) {
+      const error = new Error(data.message || "ไม่สามารถลงขายสินค้าได้");
+      if (response.status === 401) {
+        error.name = "UnauthorizedError";
+      }
+      throw error;
+    }
+
+    if (!isProduct(data.product)) {
+      throw new Error("ข้อมูลสินค้าจากระบบไม่ถูกต้อง");
+    }
+
+    const product = data.product;
 
     setProductItems((currentProducts) => [
       product,
       ...currentProducts,
     ]);
+    return product;
   }
 
   return (
@@ -67,7 +110,20 @@ function HomePage({ onHome, onLogin, onRegister, onLogout, user }: Props) {
           </div>
         </section>
 
-        <AddProductForm onAdd={handleAddProduct} />
+        {user ? (
+          <AddProductForm
+            onAdd={handleAddProduct}
+            onSessionExpired={onSessionExpired}
+          />
+        ) : (
+          <section className="add-product">
+            <h2>ต้องเข้าสู่ระบบก่อนลงขายสินค้า</h2>
+            <p>เข้าสู่ระบบเพื่อเพิ่มสินค้าใน Student Market</p>
+            <button type="button" onClick={onLogin}>
+              เข้าสู่ระบบเพื่อลงขาย
+            </button>
+          </section>
+        )}
 
         <ProductList products={productItems} />
       </main>

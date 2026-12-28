@@ -78,6 +78,16 @@ function requireLogin(req, res, next) {
   next();
 }
 
+const productCategories = [
+  "อุปกรณ์การเรียน",
+  "อิเล็กทรอนิกส์",
+  "เสื้อผ้า",
+  "หนังสือ",
+  "อื่น ๆ"
+];
+let nextProductId = Date.now();
+const submittedProducts = [];
+
 // เชื่อมต่อ MySQL
 let db = null;
 let databaseStatus = "disconnected";
@@ -107,6 +117,70 @@ try {
 app.get("/api/health", (_req, res) => {
   res.status(db ? 200 : 503).json({
     database: databaseStatus
+  });
+});
+
+app.post("/api/products", requireLogin, (req, res) => {
+  const {
+    name,
+    description,
+    price,
+    category,
+    condition,
+    image
+  } = req.body ?? {};
+
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    name.trim().length > 150 ||
+    typeof description !== "string" ||
+    !description.trim() ||
+    description.trim().length > 2000 ||
+    typeof price !== "number" ||
+    !Number.isFinite(price) ||
+    price <= 0 ||
+    !Number.isInteger(price) ||
+    typeof category !== "string" ||
+    !productCategories.includes(category) ||
+    (condition !== "มือหนึ่ง" && condition !== "มือสอง") ||
+    typeof image !== "string"
+  ) {
+    return res.status(400).json({
+      message: "ข้อมูลสินค้าไม่ถูกต้อง กรุณาตรวจสอบข้อมูลอีกครั้ง"
+    });
+  }
+
+  let imageUrl;
+  try {
+    imageUrl = new URL(image.trim());
+  } catch {
+    return res.status(400).json({
+      message: "URL รูปภาพไม่ถูกต้อง"
+    });
+  }
+
+  if (imageUrl.protocol !== "http:" && imageUrl.protocol !== "https:") {
+    return res.status(400).json({
+      message: "URL รูปภาพต้องขึ้นต้นด้วย http:// หรือ https://"
+    });
+  }
+
+  const product = {
+    id: nextProductId++,
+    name: name.trim(),
+    description: description.trim(),
+    price,
+    category,
+    condition,
+    image: imageUrl.toString(),
+    sellerId: req.user.id
+  };
+  submittedProducts.unshift(product);
+
+  res.status(201).json({
+    message: "ลงขายสินค้าสำเร็จ",
+    product
   });
 });
 

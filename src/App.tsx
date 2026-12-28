@@ -104,6 +104,11 @@ function App() {
     }
   }
 
+  function handleSessionExpired() {
+    setUser(null);
+    setAuthError("Session หมดอายุ กรุณาเข้าสู่ระบบใหม่");
+  }
+
   if (page === "login") {
     return (
       <LoginPage
@@ -126,6 +131,7 @@ function App() {
         onLogin={openLogin}
         onRegister={openRegister}
         onLogout={handleLogout}
+        onSessionExpired={handleSessionExpired}
         user={user}
       />
     </>

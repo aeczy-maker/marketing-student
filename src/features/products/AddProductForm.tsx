@@ -4,10 +4,11 @@ import { categories } from "../../data/products.ts";
 import type { Product } from "../../types/product.ts";
 
 type Props = {
-  onAdd: (product: Omit<Product, "id">) => void;
+  onAdd: (product: Omit<Product, "id">) => Promise<Product>;
+  onSessionExpired: () => void;
 };
 
-function AddProductForm({ onAdd }: Props) {
+function AddProductForm({ onAdd, onSessionExpired }: Props) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
@@ -16,8 +17,9 @@ function AddProductForm({ onAdd }: Props) {
     useState<Product["condition"]>("มือสอง");
   const [image, setImage] = useState("");
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const trimmedName = name.trim();
@@ -58,22 +60,37 @@ function AddProductForm({ onAdd }: Props) {
       return;
     }
 
-    onAdd({
-      name: trimmedName,
-      description: trimmedDescription,
-      price: numericPrice,
-      category,
-      condition,
-      image: trimmedImage,
-    });
+    setIsSubmitting(true);
 
-    setName("");
-    setDescription("");
-    setPrice("");
-    setCategory("หนังสือ");
-    setCondition("มือสอง");
-    setImage("");
-    setError("");
+    try {
+      await onAdd({
+        name: trimmedName,
+        description: trimmedDescription,
+        price: numericPrice,
+        category,
+        condition,
+        image: trimmedImage,
+      });
+
+      setName("");
+      setDescription("");
+      setPrice("");
+      setCategory("หนังสือ");
+      setCondition("มือสอง");
+      setImage("");
+      setError("");
+    } catch (submitError) {
+      if (submitError instanceof Error && submitError.name === "UnauthorizedError") {
+        onSessionExpired();
+      }
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "ไม่สามารถลงขายสินค้าได้ กรุณาลองอีกครั้ง"
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -145,7 +162,9 @@ function AddProductForm({ onAdd }: Props) {
 
         {error && <p className="form-error" role="alert">{error}</p>}
 
-        <button type="submit">ลงขายสินค้า</button>
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "กำลังลงขาย..." : "ลงขายสินค้า"}
+        </button>
       </form>
     </section>
   );
