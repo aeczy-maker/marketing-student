@@ -1,9 +1,8 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Header from "../components/Header.tsx";
 import ProductList from "../components/ProductList.tsx";
 import AddProductForm from "../features/products/AddProductForm.tsx";
-import { products as initialProducts } from "../data/products.ts";
 import type { Product } from "../types/product.ts";
 import type { AuthUser } from "../types/auth.ts";
 
@@ -39,8 +38,51 @@ function HomePage({
   onSessionExpired,
   user
 }: Props) {
-  const [productItems, setProductItems] =
-    useState<Product[]>(initialProducts);
+  const [productItems, setProductItems] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadProducts() {
+      try {
+        const response = await fetch("http://localhost:5000/api/products");
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "ไม่สามารถโหลดรายการสินค้าได้");
+        }
+
+        if (!Array.isArray(data.products) || !data.products.every(isProduct)) {
+          throw new Error("ข้อมูลสินค้าจากระบบไม่ถูกต้อง");
+        }
+
+        if (active) {
+          setProductItems(data.products);
+          setProductsError("");
+        }
+      } catch (error) {
+        if (active) {
+          setProductsError(
+            error instanceof Error
+              ? error.message
+              : "ไม่สามารถโหลดรายการสินค้าได้"
+          );
+        }
+      } finally {
+        if (active) {
+          setProductsLoading(false);
+        }
+      }
+    }
+
+    void loadProducts();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleAddProduct(
     newProduct: Omit<Product, "id">
@@ -125,7 +167,13 @@ function HomePage({
           </section>
         )}
 
-        <ProductList products={productItems} />
+        {productsLoading ? (
+          <p className="empty" role="status">กำลังโหลดสินค้า...</p>
+        ) : productsError ? (
+          <p className="form-error" role="alert">{productsError}</p>
+        ) : (
+          <ProductList products={productItems} />
+        )}
       </main>
 
       <footer id="about">

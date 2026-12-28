@@ -85,8 +85,6 @@ const productCategories = [
   "หนังสือ",
   "อื่น ๆ"
 ];
-let nextProductId = Date.now();
-const submittedProducts = [];
 
 // เชื่อมต่อ MySQL
 let db = null;
@@ -120,68 +118,148 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-app.post("/api/products", requireLogin, (req, res) => {
-  const {
-    name,
-    description,
-    price,
-    category,
-    condition,
-    image
-  } = req.body ?? {};
-
-  if (
-    typeof name !== "string" ||
-    !name.trim() ||
-    name.trim().length > 150 ||
-    typeof description !== "string" ||
-    !description.trim() ||
-    description.trim().length > 2000 ||
-    typeof price !== "number" ||
-    !Number.isFinite(price) ||
-    price <= 0 ||
-    !Number.isInteger(price) ||
-    typeof category !== "string" ||
-    !productCategories.includes(category) ||
-    (condition !== "มือหนึ่ง" && condition !== "มือสอง") ||
-    typeof image !== "string"
-  ) {
-    return res.status(400).json({
-      message: "ข้อมูลสินค้าไม่ถูกต้อง กรุณาตรวจสอบข้อมูลอีกครั้ง"
-    });
-  }
-
-  let imageUrl;
+app.get("/api/products", async (_req, res) => {
   try {
-    imageUrl = new URL(image.trim());
-  } catch {
-    return res.status(400).json({
-      message: "URL รูปภาพไม่ถูกต้อง"
+    if (!db) {
+      return res.status(503).json({
+        message: "ระบบฐานข้อมูลไม่พร้อมใช้งาน"
+      });
+    }
+
+    const [rows] = await db.execute(`
+      SELECT id, name, description, price, category,
+             \`condition\`, image, seller_id, created_at
+      FROM products
+      ORDER BY created_at DESC, id DESC
+    `);
+
+    const products = rows.map((row) => ({
+      id: Number(row.id),
+      name: row.name,
+      description: row.description,
+      price: Number(row.price),
+      category: row.category,
+      condition: row.condition,
+      image: row.image,
+      sellerId: Number(row.seller_id),
+      createdAt: row.created_at
+    }));
+
+    res.json({ products });
+  } catch (error) {
+    console.error("Get products error:", error);
+    res.status(500).json({
+      message: "ไม่สามารถดึงรายการสินค้าได้"
     });
   }
+});
 
-  if (imageUrl.protocol !== "http:" && imageUrl.protocol !== "https:") {
-    return res.status(400).json({
-      message: "URL รูปภาพต้องขึ้นต้นด้วย http:// หรือ https://"
+app.post("/api/products", requireLogin, async (req, res) => {
+  try {
+    if (!db) {
+      return res.status(503).json({
+        message: "ระบบฐานข้อมูลไม่พร้อมใช้งาน"
+      });
+    }
+
+    const {
+      name,
+      description,
+      price,
+      category,
+      condition,
+      image
+    } = req.body ?? {};
+
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      name.trim().length > 150 ||
+      typeof description !== "string" ||
+      !description.trim() ||
+      description.trim().length > 2000 ||
+      typeof price !== "number" ||
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      !Number.isInteger(price) ||
+      !productCategories.includes(category) ||
+      (condition !== "มือหนึ่ง" && condition !== "มือสอง") ||
+      typeof image !== "string"
+    ) {
+      return res.status(400).json({
+        message: "ข้อมูลสินค้าไม่ถูกต้อง"
+      });
+    }
+
+    let imageUrl;
+
+    try {
+      imageUrl = new URL(image.trim());
+    } catch {
+      return res.status(400).json({
+        message: "URL รูปภาพไม่ถูกต้อง"
+      });
+    }
+
+    if (
+      imageUrl.protocol !== "http:" &&
+      imageUrl.protocol !== "https:"
+    ) {
+      return res.status(400).json({
+        message: "URL รูปภาพต้องเป็น HTTP หรือ HTTPS"
+      });
+    }
+
+    const [result] = await db.execute(
+      `INSERT INTO products
+       (seller_id, name, description, price, category, \`condition\`, image)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        req.user.id,
+        name.trim(),
+        description.trim(),
+        price,
+        category,
+        condition,
+        imageUrl.toString()
+      ]
+    );
+
+    const [rows] = await db.execute(
+      `SELECT id, name, description, price, category,
+              \`condition\`, image, seller_id, created_at
+       FROM products
+       WHERE id = ?
+       LIMIT 1`,
+      [result.insertId]
+    );
+
+    const row = rows[0];
+
+    const product = {
+      id: Number(row.id),
+      name: row.name,
+      description: row.description,
+      price: Number(row.price),
+      category: row.category,
+      condition: row.condition,
+      image: row.image,
+      sellerId: Number(row.seller_id),
+      createdAt: row.created_at
+    };
+
+    res.status(201).json({
+      message: "ลงขายสินค้าสำเร็จ",
+      product
+    });
+
+  } catch (error) {
+    console.error("Create product error:", error);
+
+    res.status(500).json({
+      message: "ไม่สามารถบันทึกสินค้าได้"
     });
   }
-
-  const product = {
-    id: nextProductId++,
-    name: name.trim(),
-    description: description.trim(),
-    price,
-    category,
-    condition,
-    image: imageUrl.toString(),
-    sellerId: req.user.id
-  };
-  submittedProducts.unshift(product);
-
-  res.status(201).json({
-    message: "ลงขายสินค้าสำเร็จ",
-    product
-  });
 });
 
 app.post("/api/login", async (req, res) => {
