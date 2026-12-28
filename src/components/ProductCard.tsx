@@ -6,9 +6,20 @@ type Props = {
 };
 
 function ProductCard({ product }: Props) {
+  const imageUrl = product.image.startsWith("/")
+    ? `http://localhost:5000${product.image}`
+    : product.image;
+
   return (
     <article className="product-card">
-      <img src={product.image} alt={product.name} />
+      <img
+        src={imageUrl}
+        alt={product.name}
+        loading="lazy"
+        onError={(event) => {
+          event.currentTarget.style.display = "none";
+        }}
+      />
 
       <div className="product-info">
         <span className="condition">
@@ -17,7 +28,9 @@ function ProductCard({ product }: Props) {
 
         <h3>{product.name}</h3>
 
-        <p className="product-description">{product.description}</p>
+        <p className="product-description">
+          {product.description}
+        </p>
 
         <p className="product-category">
           {product.category}
@@ -27,7 +40,7 @@ function ProductCard({ product }: Props) {
           ฿{product.price.toLocaleString("th-TH")}
         </p>
 
-        <button className="detail-btn">
+        <button className="detail-btn" type="button">
           ดูรายละเอียด
         </button>
       </div>

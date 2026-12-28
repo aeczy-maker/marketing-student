@@ -6,10 +6,52 @@ import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import multer from "multer";
+import path from "node:path";
+import { mkdirSync } from "node:fs";
 
 dotenv.config({ path: fileURLToPath(new URL("./.env", import.meta.url)) });
 
 const app = express();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const uploadDirectory = path.join(__dirname, "uploads");
+
+mkdirSync(uploadDirectory, { recursive: true });
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, callback) => {
+    callback(null, uploadDirectory);
+  },
+
+  filename: (_req, file, callback) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    const filename = `${crypto.randomUUID()}${extension}`;
+
+    callback(null, filename);
+  }
+});
+
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+    files: 1
+  },
+  fileFilter: (_req, file, callback) => {
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ];
+
+    if (!allowedTypes.includes(file.mimetype)) {
+      return callback(new Error("รองรับเฉพาะ JPG, PNG และ WebP"));
+    }
+
+    callback(null, true);
+  }
+});
 
 app.use(cors({
   origin: [
@@ -20,6 +62,7 @@ app.use(cors({
 }));
 
 app.use(express.json());
+app.use("/uploads", express.static(uploadDirectory));
 
 const sessions = new Map();
 const sessionDurationMs = 24 * 60 * 60 * 1000;
@@ -118,7 +161,7 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-app.get("/api/products", async (_req, res) => {
+app.get("/api/products", requireLogin, async (_req, res) => {
   try {
     if (!db) {
       return res.status(503).json({
@@ -154,113 +197,102 @@ app.get("/api/products", async (_req, res) => {
   }
 });
 
-app.post("/api/products", requireLogin, async (req, res) => {
-  try {
-    if (!db) {
-      return res.status(503).json({
-        message: "ระบบฐานข้อมูลไม่พร้อมใช้งาน"
-      });
-    }
 
-    const {
-      name,
-      description,
-      price,
-      category,
-      condition,
-      image
-    } = req.body ?? {};
-
-    if (
-      typeof name !== "string" ||
-      !name.trim() ||
-      name.trim().length > 150 ||
-      typeof description !== "string" ||
-      !description.trim() ||
-      description.trim().length > 2000 ||
-      typeof price !== "number" ||
-      !Number.isFinite(price) ||
-      price <= 0 ||
-      !Number.isInteger(price) ||
-      !productCategories.includes(category) ||
-      (condition !== "มือหนึ่ง" && condition !== "มือสอง") ||
-      typeof image !== "string"
-    ) {
-      return res.status(400).json({
-        message: "ข้อมูลสินค้าไม่ถูกต้อง"
-      });
-    }
-
-    let imageUrl;
-
+app.post(
+  "/api/products",
+  requireLogin,
+  upload.single("image"),
+  async (req, res) => {
     try {
-      imageUrl = new URL(image.trim());
-    } catch {
-      return res.status(400).json({
-        message: "URL รูปภาพไม่ถูกต้อง"
-      });
-    }
+      if (!db) {
+        return res.status(503).json({
+          message: "ระบบฐานข้อมูลไม่พร้อมใช้งาน"
+        });
+      }
 
-    if (
-      imageUrl.protocol !== "http:" &&
-      imageUrl.protocol !== "https:"
-    ) {
-      return res.status(400).json({
-        message: "URL รูปภาพต้องเป็น HTTP หรือ HTTPS"
-      });
-    }
-
-    const [result] = await db.execute(
-      `INSERT INTO products
-       (seller_id, name, description, price, category, \`condition\`, image)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        req.user.id,
-        name.trim(),
-        description.trim(),
+      const {
+        name,
+        description,
         price,
         category,
-        condition,
-        imageUrl.toString()
-      ]
-    );
+        condition
+      } = req.body ?? {};
+      console.log("PRODUCT BODY:", req.body);
+      console.log("PRODUCT FILE:", req.file);
 
-    const [rows] = await db.execute(
-      `SELECT id, name, description, price, category,
-              \`condition\`, image, seller_id, created_at
-       FROM products
-       WHERE id = ?
-       LIMIT 1`,
-      [result.insertId]
-    );
+      if (
+        typeof name !== "string" ||
+        !name.trim() ||
+        name.trim().length > 150 ||
+        typeof description !== "string" ||
+        !description.trim() ||
+        description.trim().length > 2000 ||
+        !Number.isInteger(Number(price)) ||
+        Number(price) <= 0 ||
+        !productCategories.includes(category) ||
+        (condition !== "มือหนึ่ง" && condition !== "มือสอง") ||
+        !req.file
+      ) {
+        return res.status(400).json({
+          message: "ข้อมูลสินค้าไม่ถูกต้อง หรือไม่ได้เลือกรูปภาพ"
+        });
+      }
 
-    const row = rows[0];
+      const imagePath = `/uploads/${req.file.filename}`;
 
-    const product = {
-      id: Number(row.id),
-      name: row.name,
-      description: row.description,
-      price: Number(row.price),
-      category: row.category,
-      condition: row.condition,
-      image: row.image,
-      sellerId: Number(row.seller_id),
-      createdAt: row.created_at
-    };
+      const [result] = await db.execute(
+        `INSERT INTO products
+         (seller_id, name, description, price, category, \`condition\`, image)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          req.user.id,
+          name.trim(),
+          description.trim(),
+          Number(price),
+          category,
+          condition,
+          imagePath
+        ]
+      );
 
-    res.status(201).json({
-      message: "ลงขายสินค้าสำเร็จ",
-      product
-    });
+      const [rows] = await db.execute(
+        `SELECT id, name, description, price, category,
+                \`condition\`, image, seller_id, created_at
+         FROM products
+         WHERE id = ?
+         LIMIT 1`,
+        [result.insertId]
+      );
 
-  } catch (error) {
-    console.error("Create product error:", error);
+      const row = rows[0];
 
-    res.status(500).json({
-      message: "ไม่สามารถบันทึกสินค้าได้"
-    });
+      const product = {
+        id: Number(row.id),
+        name: row.name,
+        description: row.description,
+        price: Number(row.price),
+        category: row.category,
+        condition: row.condition,
+        image: row.image,
+        sellerId: Number(row.seller_id),
+        createdAt: row.created_at
+      };
+
+      res.status(201).json({
+        message: "ลงขายสินค้าสำเร็จ",
+        product
+      });
+
+    } catch (error) {
+      console.error("Create product error:", error);
+
+      res.status(500).json({
+        message: "ไม่สามารถบันทึกสินค้าได้"
+      });
+    }
   }
-});
+);
+
 
 app.post("/api/login", async (req, res) => {
   try {

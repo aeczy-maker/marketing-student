@@ -6,6 +6,15 @@ import AddProductForm from "../features/products/AddProductForm.tsx";
 import type { Product } from "../types/product.ts";
 import type { AuthUser } from "../types/auth.ts";
 
+type NewProductInput = {
+  name: string;
+  description: string;
+  price: number;
+  category: string;
+  condition: Product["condition"];
+  image: File;
+};
+
 type Props = {
   onHome: () => void;
   onLogin: () => void;
@@ -47,10 +56,20 @@ function HomePage({
 
     async function loadProducts() {
       try {
-        const response = await fetch("http://localhost:5000/api/products");
+        const response = await fetch(
+          "http://localhost:5000/api/products",
+          {
+            credentials: "include"
+          }
+        );
+
         const data = await response.json();
 
         if (!response.ok) {
+          if (response.status === 401) {
+            onSessionExpired();
+          }
+
           throw new Error(data.message || "ไม่สามารถโหลดรายการสินค้าได้");
         }
 
@@ -82,26 +101,37 @@ function HomePage({
     return () => {
       active = false;
     };
-  }, []);
+  }, [onSessionExpired]);
 
   async function handleAddProduct(
-    newProduct: Omit<Product, "id">
+    newProduct: NewProductInput
   ): Promise<Product> {
+    const formData = new FormData();
+
+    formData.append("name", newProduct.name);
+    formData.append("description", newProduct.description);
+    formData.append("price", String(newProduct.price));
+    formData.append("category", newProduct.category);
+    formData.append("condition", newProduct.condition);
+    formData.append("image", newProduct.image);
+
     const response = await fetch("http://localhost:5000/api/products", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
       credentials: "include",
-      body: JSON.stringify(newProduct)
+      body: formData
     });
+
     const data = await response.json();
 
     if (!response.ok) {
-      const error = new Error(data.message || "ไม่สามารถลงขายสินค้าได้");
+      const error = new Error(
+        data.message || "ไม่สามารถลงขายสินค้าได้"
+      );
+
       if (response.status === 401) {
         error.name = "UnauthorizedError";
       }
+
       throw error;
     }
 
@@ -115,6 +145,7 @@ function HomePage({
       product,
       ...currentProducts,
     ]);
+
     return product;
   }
 
